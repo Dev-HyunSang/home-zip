@@ -19,6 +19,11 @@ const text = (html: string) => decode(html.replace(/<[^>]+>/g, " ")).replace(/\s
 // 사이트에 올라가는 글의 출처 링크 형태. 기존 content/policy/*.md 와 같은 모양으로 맞춘다.
 export const pressUrl = (id: string) => `${MOLIT_BASE}dtl.jsp?lcmspage=1&id=${id}`;
 
+// 등록일 범위(YYYY-MM-DD)로 한 페이지 100건씩. 범위를 안 주면 사이트 기본값(최근 1년)이다.
+export const pressListUrl = (page: number, from: string, to: string) =>
+  `${MOLIT_BASE}lst.jsp?lcmspage=${page}&psize=100&search_regdate_s=${from}&search_regdate_e=${to}` +
+  "&search_gubun=1&search_gubun1=all&srch_usr_titl=Y&lst_gbn=T";
+
 export function parsePressList(html: string): PressItem[] {
   const rows = html.match(/<tr>[\s\S]*?<\/tr>/g) ?? [];
   const items: PressItem[] = [];
@@ -35,6 +40,12 @@ export function parsePressList(html: string): PressItem[] {
 // 주택·청약·대출과 관련 있는 보도자료만 고른다. 분야가 "주택토지"면 무조건, 아니면 제목 키워드로.
 const HOUSING = /주택|청약|분양|임대|전세|월세|주담대|대출|LTV|DSR|재건축|재개발|정비사업|공급|부동산|집값|토지거래/;
 export const isHousing = (p: PressItem) => p.field === "주택토지" || HOUSING.test(p.title);
+
+// 지난 정책을 몰아서 가져올 때(--major) 쓰는 거름망. 제도가 바뀌는 발표만 남기고
+// 매달 반복되는 통계·피해자 결정 건수, 장·차관 동정, 단속 결과 같은 소식은 뺀다.
+const MAJOR = /대책|방안|개편|개정|제도|시행|규제|청약|대출|LTV|DSR|세제|전세사기|공급 확대|입법예고/;
+const MINOR = /통계|동향|현황|적발|점검|간담회|방문|협약|MOU|포럼|행사|시상|채용|동정|추가 결정|버스/;
+export const isMajorPolicy = (p: PressItem) => isHousing(p) && MAJOR.test(p.title) && !MINOR.test(p.title);
 
 // 상세 페이지의 HWPX 첨부 다운로드 경로. 없으면(PDF·HWP만 있는 글) undefined
 export function findHwpxPath(html: string): string | undefined {
