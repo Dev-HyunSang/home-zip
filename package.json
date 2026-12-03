@@ -8,7 +8,8 @@
     "start": "next start -p 3002",
     "lint": "eslint",
     "test": "node --test src/**/*.test.ts",
-    "geocode": "node --env-file=.env --no-warnings scripts/geocode.ts"
+    "geocode": "node --env-file=.env --no-warnings scripts/geocode.ts",
+    "policy": "node --env-file-if-exists=.env --no-warnings scripts/policy.ts"
   },
   "dependencies": {
     "marked": "^18.2.0",
