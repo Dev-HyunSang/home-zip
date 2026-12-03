@@ -1,5 +1,5 @@
 // 국토교통부 보도자료 중 주택 관련 글을 로컬 LLM(Ollama)으로 요약해 content/policy/_draft-<id>.md 초안을 만든다.
-// 실행: npm run policy   (옵션: -- --days 30 --pages 3 --limit 5)
+// 실행: npm run policy   (옵션: -- --days 30 --limit 5, 지난 주요 정책 몰아서: -- --days 365 --major --limit 40)
 // 초안은 `_`로 시작해서 화면에 안 나온다. 원문과 숫자를 대조한 뒤 파일명에서 `_draft-`를 지우고 커밋.
 // 이미 본 글은 data/policy-seen.json에 남아 다음 실행에서 건너뛴다 (관련 없음으로 판정된 글 포함).
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
@@ -13,7 +13,9 @@ import {
   findHwpxPath,
   hwpxSectionText,
   isHousing,
+  isMajorPolicy,
   parsePressList,
+  pressListUrl,
   pressUrl,
   unsupportedNumbers,
   type PressItem,
@@ -23,7 +25,7 @@ import { addDays, todayKST } from "../src/lib/status.ts";
 const { values: opt } = parseArgs({
   options: {
     days: { type: "string", default: "30" }, // 최근 며칠치 보도자료를 볼지
-    pages: { type: "string", default: "3" }, // 목록 몇 페이지까지 (한 페이지 10건)
+    major: { type: "boolean", default: false }, // 제도가 바뀌는 주요 발표만 (지난 정책을 몰아서 가져올 때)
     limit: { type: "string", default: "5" }, // 한 번에 요약할 최대 건수 (27B 모델은 건당 수 분 걸린다)
   },
 });
@@ -40,15 +42,22 @@ const MAX_SOURCE_CHARS = Number(process.env.POLICY_SOURCE_CHARS || 6000); // 핵
 
 // ---------- 국토부 사이트 ----------
 // 첫 요청에 쿠키를 심고 같은 주소로 307 리다이렉트하는 방식이라 쿠키를 직접 들고 다닌다.
-let cookie = "";
+// 같은 이름의 쿠키는 새 값으로 덮어쓴다. 덧붙이기만 하면 오래된 TMOSHCooKie가 앞에 남아 리다이렉트가 반복된다.
+const cookies = new Map<string, string>();
 async function molit(url: string): Promise<Response> {
   for (let i = 0; i < 5; i++) {
     const res = await fetch(url, {
       redirect: "manual",
-      headers: { "User-Agent": "Mozilla/5.0 (home-zip policy bot)", Cookie: cookie },
+      headers: {
+        "User-Agent": "Mozilla/5.0 (home-zip policy bot)",
+        Cookie: [...cookies].map(([k, v]) => `${k}=${v}`).join("; "),
+      },
     });
-    const set = res.headers.getSetCookie().map((c) => c.split(";")[0]);
-    if (set.length) cookie = [cookie, ...set].filter(Boolean).join("; ");
+    for (const c of res.headers.getSetCookie()) {
+      const [pair] = c.split(";");
+      const i = pair.indexOf("=");
+      if (i > 0) cookies.set(pair.slice(0, i).trim(), pair.slice(i + 1));
+    }
     const loc = res.headers.get("location");
     if (res.status >= 300 && res.status < 400 && loc) {
       url = new URL(loc, url).href;
@@ -230,16 +239,16 @@ const system = systemPrompt(categories, example);
 
 const since = addDays(todayKST(), -Number(opt.days));
 const list: PressItem[] = [];
-for (let p = 1; p <= Number(opt.pages); p++) {
-  const page = parsePressList(await (await molit(`${MOLIT_BASE}lst.jsp?lcmspage=${p}`)).text());
+for (let p = 1; p <= 50; p++) {
+  const page = parsePressList(await (await molit(pressListUrl(p, since, todayKST()))).text());
   list.push(...page);
-  if (!page.length || page.at(-1)!.date < since) break;
+  if (page.length < 100) break;
 }
 
 const todo = list
-  .filter((p) => p.date >= since && isHousing(p) && !known.has(p.id) && !seen[p.id])
+  .filter((p) => p.date >= since && (opt.major ? isMajorPolicy(p) : isHousing(p)) && !known.has(p.id) && !seen[p.id])
   .slice(0, Number(opt.limit));
-console.log(`보도자료 ${list.length}건 중 새 주택 관련 ${todo.length}건 (모델: ${MODEL})`);
+console.log(`보도자료 ${list.length}건 중 새 ${opt.major ? "주요 정책" : "주택 관련"} ${todo.length}건 (모델: ${MODEL})`);
 
 if (!todo.length) process.exit(0); // 새 글이 없으면 모델을 건드리지 않는다
 const ollamaChild = await startOllama();
