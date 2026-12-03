@@ -11,7 +11,7 @@ export function GuideView({ title, intro, entries, footer }: { title: string; in
 
       <div className="mt-4 flex gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
         <span aria-hidden>⚠️</span>
-        <p>요약 정보라 실제와 다를 수 있어요. 신청 전 반드시 공고문과 청약홈, 출처 등에서 확인하세요.</p>
+        <p>해당 정보는 LLM Model을 사용하여 정보를 찾고, 요약합니다. 실제 정보와 다를 수 있습니다. 정보를 확인함에 있어서 출처를 확인하세요.</p>
       </div>
 
       {/* 카테고리 바로가기. 스크롤해도 위에 붙어 있다. */}
